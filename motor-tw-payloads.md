@@ -7,8 +7,8 @@ This document captures the FE payload contracts for the Two-Wheeler motor quote 
 
 APIs:
 - `POST /api/minterprise/v2/products/tw/quotes`
-- `GET /api/minterprise/v2/products/tw/quotes?referenceId=...&includeRequest=true|false`
-- `GET /api/minterprise/v2/products/tw/quotes/poll?referenceId=...&resultIds=...`
+- `GET /api/minterprise/v2/products/tw/quotes?referenceId=...&includeRequest=true|false&filterValue=...`
+- `GET /api/minterprise/v2/products/tw/quotes/poll?referenceId=...&uniqueId=...&keyList=...`
 
 ---
 
@@ -50,10 +50,10 @@ First-time insurance for a new vehicle. No `previousPolicyDetails` needed.
         "fuelType": "PETROL",
         "registrationNumber": "NEW",
         "rtoCode": "MH12",
-        "manufacturingYear": 2024,
+        "manufacturingYear": "2024",
         "manufacturingMonth": 3,
         "registrationDate": "15-04-2024",
-        "cubicCapacity": 109,
+        "cubicCapacity": "109",
         "exShowroomPrice": 75000,
         "makeModelId": "HONDA_ACTIVA6G_109CC"
       },
@@ -107,10 +107,10 @@ Policy renewal where the customer stays with the same insurer. `previousInsurer`
         "fuelType": "PETROL",
         "registrationNumber": "MH12AB1234",
         "rtoCode": "MH12",
-        "manufacturingYear": 2021,
+        "manufacturingYear": "2021",
         "manufacturingMonth": 6,
         "registrationDate": "20-07-2021",
-        "cubicCapacity": 109,
+        "cubicCapacity": "109",
         "exShowroomPrice": 72000,
         "makeModelId": "HONDA_ACTIVA6G_109CC"
       },
@@ -175,10 +175,10 @@ Policy renewal where the customer is switching to a different insurer. `previous
         "fuelType": "PETROL",
         "registrationNumber": "KA01XY5678",
         "rtoCode": "KA01",
-        "manufacturingYear": 2020,
+        "manufacturingYear": "2020",
         "manufacturingMonth": 9,
         "registrationDate": "10-10-2020",
-        "cubicCapacity": 110,
+        "cubicCapacity": "110",
         "exShowroomPrice": 70000,
         "makeModelId": "TVS_JUPITER_110CC"
       },
@@ -251,10 +251,10 @@ Used when the vehicle has a long-term TP policy still active, and only OD is bei
         "fuelType": "PETROL",
         "registrationNumber": "DL05AB9876",
         "rtoCode": "DL05",
-        "manufacturingYear": 2022,
+        "manufacturingYear": "2022",
         "manufacturingMonth": 1,
         "registrationDate": "15-02-2022",
-        "cubicCapacity": 97,
+        "cubicCapacity": "97",
         "exShowroomPrice": 68000,
         "makeModelId": "HERO_SPLENDORPLUS_97CC"
       },
@@ -320,11 +320,11 @@ Used when the vehicle has a long-term TP policy still active, and only OD is bei
 | `fuelType` | string | yes | `PETROL` / `ELECTRIC` |
 | `registrationNumber` | string | yes | `"NEW"` for new vehicles, actual reg no. for renewals |
 | `rtoCode` | string | yes | e.g. `"MH12"`, `"KA01"`, `"DL05"` |
-| `manufacturingYear` | number | yes | 4-digit year |
+| `manufacturingYear` | **string** | yes | 4-digit year as string, e.g. `"2024"` |
 | `manufacturingMonth` | number | no | 1–12 |
 | `registrationDate` | string | yes | `DD-MM-YYYY` |
-| `cubicCapacity` | number | no | Engine CC |
-| `exShowroomPrice` | number | no | Ex-showroom price in INR |
+| `cubicCapacity` | **string** | no | Engine CC as string, e.g. `"109"` |
+| `exShowroomPrice` | number (long) | no | Ex-showroom price in INR |
 | `makeModelId` | string | no | Internal make-model identifier |
 
 ### `previousPolicyDetails` fields
@@ -616,10 +616,35 @@ Wrapper:
 
 ## 5) GET /quotes and /poll
 
-- `GET /quotes` response is same shape as POST response.
-- With `includeRequest=true`, response additionally includes `data.premiumRequest`.
-- `GET /quotes/poll` response is same shape as POST response.
-- FE keeps polling until `pendingKeyList` is empty.
+### GET /quotes
+
+```
+GET /api/minterprise/v2/products/tw/quotes?referenceId=ATW41N05KP9&includeRequest=false&filterValue=
+```
+
+| Param | Required | Notes |
+|---|---|---|
+| `referenceId` | yes | The quote reference ID |
+| `includeRequest` | no | Default `false`. Set `true` to include `data.premiumRequest` in response |
+| `filterValue` | no | Optional insurer/plan filter |
+
+Response is the same shape as the POST response.
+
+### GET /quotes/poll
+
+```
+GET /api/minterprise/v2/products/tw/quotes/poll?referenceId=ATW41N05KP9&uniqueId=uid-bajaj-1&keyList=tw%24bajaj-tw&keyList=tw%24icici-tw
+```
+
+| Param | Required | Notes |
+|---|---|---|
+| `referenceId` | yes | The quote reference ID |
+| `uniqueId` | yes | The unique ID associated with the quote batch |
+| `keyList` | yes | One or more `planCode` keys to poll. Repeatable param: `&keyList=tw%24bajaj-tw&keyList=tw%24icici-tw` |
+
+All three params are mandatory — the server returns an error if any are missing or empty.
+
+Response is the same shape as the POST response. FE keeps polling until `pendingKeyList` is empty.
 
 ---
 
