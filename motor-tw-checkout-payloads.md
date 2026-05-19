@@ -1,6 +1,7 @@
 # Motor TW Proposal and Checkout API Payloads
 
 This document captures the FE payload contracts for TW motor proposal and checkout-related APIs in minterprise.
+The flow mirrors health exactly — same endpoints, same `sendProposal` flag, no new APIs.
 
 ## Wrapper
 
@@ -19,36 +20,44 @@ GET APIs use query params and return the standard response wrapper.
 
 ## Phase 1 scope note
 
-The beans currently modeled in minterprise for TW are `TwQuoteRequest`, `TwVehicleDetails`, `TwPreviousPolicyDetails`, `TwAddonSelection`, `TwIntegrationPremiumRequest`, `TwIntegrationRequestScope`, and `TwQuotationResult`. A dedicated `TwProposalRequest` bean does not yet exist — the proposal flow will use the shared `ProposalRequest` base class (same as health/life), with motor-specific fields carried in `otherDetails`.
+The beans currently modeled in minterprise for TW are `TwQuoteRequest`, `TwVehicleDetails`,
+`TwPreviousPolicyDetails`, `TwAddonSelection`, `TwIntegrationPremiumRequest`, `TwIntegrationRequestScope`,
+and `TwQuotationResult`. A dedicated `TwProposalRequest` bean does not yet exist — the proposal flow will
+use the shared `ProposalRequest` base class with motor-specific fields carried in `otherDetails`, the same
+way health carries `HealthOtherDetails`.
 
-The following fields from the legacy motor-service-v2 `MotorCheckoutDto` are **out of scope for phase 1** and are not yet part of the minterprise TW contract:
+The following fields from the legacy motor-service-v2 `MotorCheckoutDto` are **out of scope for phase 1**
+and are not yet part of the minterprise TW contract:
 
-`middleName`, `alternateMobile`, `aadhaarNumber`, `gstin`, `panNotAvailable`, `uploadedFormType`, `isCorrespondingAddressSameAsRegisteredAddress`, `isIndividual`, `organizationName`, `tpInsurerCode`, `tpPolicyNumber`, `financierId`, `userSelectedPaymentMode`, `inspectionDetails`, `tpStartDt`, `paOwnerDriver`, `pucDeclaration`, `isInspectionRaised`
+`middleName`, `alternateMobile`, `aadhaarNumber`, `gstin`, `panNotAvailable`, `uploadedFormType`,
+`isCorrespondingAddressSameAsRegisteredAddress`, `isIndividual`, `organizationName`, `tpInsurerCode`,
+`tpPolicyNumber`, `financierId`, `userSelectedPaymentMode`, `inspectionDetails`, `tpStartDt`,
+`paOwnerDriver`, `pucDeclaration`, `isInspectionRaised`
 
-These will be added in a future phase when the TW proposal bean is fully modeled.
-
----
-
-## Proposal lifecycle
-
-| Step | API | Purpose |
-|---|---|---|
-| 1 | `POST /products/tw/proposals` | Create proposal — save customer/vehicle data, trigger KYC |
-| 2 | `PUT /products/tw/proposals` | Update proposal — KYC result, re-premium, incremental saves |
-| 3 | `GET /products/tw/proposals?referenceId=...` | Fetch current proposal state |
-| 4 | `POST /products/tw/checkout` | Final submission — send proposal to insurer |
-
-There is no `sendProposal` flag. The create/save step and the final submission step are two separate endpoints.
+These will be added when the TW proposal bean is fully modeled.
 
 ---
 
-## 1. POST Proposal — Create
+## APIs
+
+- `POST /api/minterprise/v2/products/tw/proposals`
+- `PUT /api/minterprise/v2/products/tw/proposals`
+- `GET /api/minterprise/v2/products/tw/proposals?referenceId=...`
+- `GET /api/minterprise/v2/products/tw/paymentmodes?planId=...&insurer=...`
+- `POST /api/minterprise/v2/products/tw/rules/evaluate`
+
+---
+
+## 1. POST Proposal / Checkout Save or Submit
 
 API:
 
 - `POST /api/minterprise/v2/products/tw/proposals`
 
-Creates the proposal record and initiates KYC if required.
+Behavior:
+
+- `sendProposal: false` — saves or updates checkout data (no IH call)
+- `sendProposal: true` — submits the proposal to the insurer via IH
 
 ### Request
 
@@ -60,10 +69,18 @@ Creates the proposal record and initiates KYC if required.
     "premiumResultId": "RID-TW-1",
     "insurerCode": "BAJAJ",
     "productCode": "tw",
+    "insurerQuoteId": "BAJAJ-Q-20240510-001",
+    "internalProductCode": "bajaj-tw-comprehensive",
+    "productId": "bajaj-comprehensive",
+    "sendProposal": false,
+    "initiateKycFlag": false,
     "leadName": "Rahul Sharma",
     "businessType": "RENEWAL",
     "policyType": "COMPREHENSIVE",
     "policyTerm": 1,
+    "tenant": "ippb",
+    "broker": "ippb",
+    "partnerId": "647f458828effa0001044980",
     "personalDetails": {
       "title": "MR",
       "firstName": "Rahul",
@@ -106,6 +123,9 @@ Creates the proposal record and initiates KYC if required.
       }
     ],
     "otherDetails": {
+      "paymentDetails": {
+        "payMode": "ONLINE"
+      },
       "vehicleDetails": {
         "make": "HONDA",
         "model": "ACTIVA 6G",
@@ -131,8 +151,143 @@ Creates the proposal record and initiates KYC if required.
         "isActualExpiryDate": true,
         "isTpExpiryDateSet": true
       },
+      "premiumDetails": {
+        "idv": 45000,
+        "basicOdPremium": 1260,
+        "odPremium": 1512,
+        "tpPremium": 714,
+        "addOnPremium": 560,
+        "ncbDiscount": 315,
+        "netPremium": 2471,
+        "taxAmount": 445,
+        "totalPremium": 2916,
+        "applicableNcb": 25
+      },
+      "checkoutInfo": {
+        "stage": "INITIAL",
+        "status": "INITIATED",
+        "motorSpecificData": {
+          "policyType": "COMPREHENSIVE",
+          "businessType": "RENEWAL",
+          "idv": 45000,
+          "applicableNcb": 25,
+          "addOns": {
+            "ZERO_DEP": {
+              "code": "ZERO_DEP",
+              "selected": true,
+              "premium": 374
+            },
+            "PA_OWNER_DRIVER": {
+              "code": "PA_OWNER_DRIVER",
+              "selected": true,
+              "premium": 186
+            }
+          }
+        },
+        "insurerName": "Bajaj Allianz",
+        "kycTransactionId": "txn-456",
+        "timestamp": "2026-05-19T10:30:00+05:30",
+        "isRepremiumCallCompleted": false,
+        "proposalConsent": true
+      }
+    }
+  },
+  "meta": {
+    "status": "SUCCESS",
+    "error": false
+  }
+}
+```
+
+### Response when `sendProposal: false`
+
+Echo of the saved proposal data (same shape as request `data`):
+
+```json
+{
+  "data": {
+    "quoteId": "QID-TW-1",
+    "referenceId": "ATW41N05KP9",
+    "premiumResultId": "RID-TW-1",
+    "insurerCode": "BAJAJ",
+    "productCode": "tw",
+    "sendProposal": false,
+    "leadName": "Rahul Sharma",
+    "businessType": "RENEWAL",
+    "policyType": "COMPREHENSIVE",
+    "policyTerm": 1,
+    "tenant": "ippb",
+    "broker": "ippb",
+    "partnerId": "647f458828effa0001044980",
+    "personalDetails": {
+      "title": "MR",
+      "firstName": "Rahul",
+      "lastName": "Sharma",
+      "dob": "1990-05-15T00:00:00+05:30",
+      "gender": "MALE",
+      "mobile": "9876543210",
+      "email": "rahul.sharma@example.com",
+      "pan": "ABCDE1234F",
+      "maritalStatus": "Married",
+      "occupation": "Salaried",
+      "age": 35,
+      "pincode": "411041"
+    },
+    "registeredAddress": {
+      "address1": "Flat 301, Sunrise Apartments",
+      "address2": "Baner Road",
+      "city": "Pune",
+      "state": "Maharashtra",
+      "pincode": "411041",
+      "country": "India"
+    },
+    "communicationAddress": {
+      "address1": "Flat 301, Sunrise Apartments",
+      "address2": "Baner Road",
+      "city": "Pune",
+      "state": "Maharashtra",
+      "pincode": "411041",
+      "country": "India"
+    },
+    "nomineeDetails": [
+      {
+        "title": "MRS",
+        "firstName": "Sunita",
+        "lastName": "Sharma",
+        "dob": "1993-08-22T00:00:00+05:30",
+        "relationship": "Spouse",
+        "gender": "F",
+        "mobile": "9876543211"
+      }
+    ],
+    "otherDetails": {
       "paymentDetails": {
         "payMode": "ONLINE"
+      },
+      "vehicleDetails": {
+        "make": "HONDA",
+        "model": "ACTIVA 6G",
+        "variant": "STANDARD",
+        "fuelType": "PETROL",
+        "registrationNumber": "MH12AB1234",
+        "rtoCode": "MH12",
+        "manufacturingYear": "2021",
+        "manufacturingMonth": 6,
+        "registrationDate": "20-07-2021",
+        "cubicCapacity": "109",
+        "exShowroomPrice": 72000,
+        "makeModelId": "HONDA_ACTIVA6G_109CC"
+      },
+      "previousPolicyDetails": {
+        "previousInsurer": "BAJAJ",
+        "previousPolicyNumber": "OG-23-1234-1821-00000001",
+        "previousPolicyType": "COMPREHENSIVE",
+        "odExpiryDate": "19-07-2025",
+        "tpExpiryDate": "19-07-2025",
+        "hasClaim": false,
+        "previousNcb": 20,
+        "isActualExpiryDate": true,
+        "isTpExpiryDateSet": true
       },
       "premiumDetails": {
         "idv": 45000,
@@ -146,19 +301,33 @@ Creates the proposal record and initiates KYC if required.
         "totalPremium": 2916,
         "applicableNcb": 25
       },
-      "addOns": {
-        "ZERO_DEP": {
-          "code": "ZERO_DEP",
-          "selected": true,
-          "premium": 374
+      "checkoutInfo": {
+        "stage": "INITIAL",
+        "status": "INITIATED",
+        "motorSpecificData": {
+          "policyType": "COMPREHENSIVE",
+          "businessType": "RENEWAL",
+          "idv": 45000,
+          "applicableNcb": 25,
+          "addOns": {
+            "ZERO_DEP": {
+              "code": "ZERO_DEP",
+              "selected": true,
+              "premium": 374
+            },
+            "PA_OWNER_DRIVER": {
+              "code": "PA_OWNER_DRIVER",
+              "selected": true,
+              "premium": 186
+            }
+          }
         },
-        "PA_OWNER_DRIVER": {
-          "code": "PA_OWNER_DRIVER",
-          "selected": true,
-          "premium": 186
-        }
-      },
-      "insurerQuoteId": "BAJAJ-Q-20240510-001"
+        "insurerName": "Bajaj Allianz",
+        "kycTransactionId": "txn-456",
+        "timestamp": "2026-05-19T10:30:00+05:30",
+        "isRepremiumCallCompleted": false,
+        "proposalConsent": true
+      }
     }
   },
   "meta": {
@@ -168,7 +337,9 @@ Creates the proposal record and initiates KYC if required.
 }
 ```
 
-### Response
+### Response when `sendProposal: true`
+
+Proposal submitted to insurer. Response includes insurer-assigned IDs and any KYC redirect:
 
 ```json
 {
@@ -176,14 +347,17 @@ Creates the proposal record and initiates KYC if required.
     "quoteId": "QID-TW-1",
     "referenceId": "ATW41N05KP9",
     "premiumResultId": "RID-TW-1",
-    "proposalId": "PROP-TW-001",
     "insurerCode": "BAJAJ",
     "productCode": "tw",
-    "leadName": "Rahul Sharma",
-    "businessType": "RENEWAL",
+    "sendProposal": true,
+    "proposalStatus": "SUCCESS",
+    "insurerProposalId": "BAJ-PROP-2026-001",
+    "proposalUrl": "https://bajaj-portal.example.com/proposal/BAJ-PROP-2026-001",
+    "kycRequired": false,
+    "kycStatus": "VERIFIED",
     "policyType": "COMPREHENSIVE",
-    "proposalStatus": "INITIATED",
-    "kycStatus": "PENDING"
+    "businessType": "RENEWAL",
+    "policyTerm": 1
   },
   "meta": {
     "status": "SUCCESS",
@@ -202,7 +376,7 @@ API:
 
 - `PUT /api/minterprise/v2/products/tw/proposals`
 
-Used for incremental updates — KYC completion, re-premium after IDV change, or updating any field before final checkout. Same request shape as POST; only changed fields need to be sent (plus `referenceId`).
+Used for incremental updates after the initial save — KYC completion, IDV re-selection, incremental field saves. Same shape as POST; include `referenceId`, `productCode`, and only the fields being updated.
 
 ### Request (KYC completion example)
 
@@ -212,14 +386,16 @@ Used for incremental updates — KYC completion, re-premium after IDV change, or
     "referenceId": "ATW41N05KP9",
     "productCode": "tw",
     "insurerCode": "BAJAJ",
+    "kycObject": {
+      "applicationId": "APP-001",
+      "kycId": "KYC-001",
+      "ckycNumber": "12345678901234",
+      "iskycVerified": true
+    },
     "otherDetails": {
-      "kycDetails": {
-        "kycId": "KYC-001",
-        "applicationId": "APP-001",
-        "ckycNumber": "12345678901234",
-        "iskycVerified": true,
-        "kycType": "CKYC",
-        "kycStatus": "VERIFIED"
+      "checkoutInfo": {
+        "kycTransactionId": "APP-001",
+        "isRepremiumCallCompleted": true
       }
     }
   },
@@ -232,7 +408,7 @@ Used for incremental updates — KYC completion, re-premium after IDV change, or
 
 ### Response
 
-Same shape as POST response with updated `kycStatus` and `proposalStatus`.
+Same shape as POST response, reflecting updated state.
 
 ---
 
@@ -248,56 +424,18 @@ API:
 
 ### Response
 
-Same shape as POST /proposals response, reflecting current persisted state.
+Same shape as `POST /proposals` response with `sendProposal: false`, reflecting current persisted state.
 
 ---
 
-## 4. POST Checkout — Final Submit
-
-API:
-
-- `POST /api/minterprise/v2/products/tw/checkout`
-
-Submits the proposal to the insurer. Called after KYC is complete and all proposal data is confirmed. Same request shape as POST /proposals — send the full final payload.
-
-### Request
-
-Same shape as `POST /proposals` request (full proposal data).
-
-### Response
-
-```json
-{
-  "data": {
-    "referenceId": "ATW41N05KP9",
-    "proposalId": "PROP-TW-001",
-    "insurerCode": "BAJAJ",
-    "productCode": "tw",
-    "proposalStatus": "SUCCESS",
-    "insurerProposalId": "BAJ-PROP-2026-001",
-    "proposalUrl": "https://bajaj-portal.example.com/proposal/BAJ-PROP-2026-001",
-    "kycStatus": "VERIFIED",
-    "policyType": "COMPREHENSIVE",
-    "businessType": "RENEWAL"
-  },
-  "meta": {
-    "status": "SUCCESS",
-    "error": false,
-    "traceId": "...",
-    "timestamp": "..."
-  }
-}
-```
-
----
-
-## 5. GET Payment Modes
+## 4. GET Payment Modes
 
 API:
 
 - `GET /api/minterprise/v2/products/tw/paymentmodes?planId=bajaj-comprehensive&insurer=BAJAJ`
 
-Note: path is `/paymentmodes` (no hyphen). Both params are required — the server returns an error if either is blank.
+Note: path is `/paymentmodes` (no hyphen). Both `planId` and `insurer` are required — server returns an
+error if either is blank.
 
 | Param | Required | Notes |
 |---|---|---|
@@ -331,13 +469,14 @@ Note: path is `/paymentmodes` (no hyphen). Both params are required — the serv
 
 ---
 
-## 6. POST Rules Evaluate
+## 5. POST Rules Evaluate
 
 API:
 
 - `POST /api/minterprise/v2/products/tw/rules/evaluate`
 
-Note: path is `/rules/evaluate` — there is no `/checkout/rules/evaluate` path. The request body is a **raw JSON object** (not wrapped in `{ "data": ... }`). The `x-broker` header is read server-side.
+Note: body is a **raw JSON object** (not wrapped in `{ "data": ... }`). The `x-broker` header is used
+server-side to resolve broker-specific rules.
 
 ### Request
 
@@ -377,9 +516,12 @@ Note: path is `/rules/evaluate` — there is no `/checkout/rules/evaluate` path.
 
 ---
 
-## 7. Proposal-time `vehicleDetails` additional fields
+## 6. Proposal-time `vehicleDetails` additional fields
 
-> **Phase 1 note:** The fields below (`engineNumber`, `chassisNumber`, `color`, `seatingCapacity`, `hypothecation`, `financierName`, `financierCity`, PUC fields) are **not yet modeled** in `TwVehicleDetails`. They will be added to the bean before proposal submission is enabled. FE should send them inside `otherDetails` as free-form fields until the bean is extended.
+> **Phase 1 note:** The fields below (`engineNumber`, `chassisNumber`, `color`, `seatingCapacity`,
+> `hypothecation`, `financierName`, `financierCity`, PUC fields) are **not yet modeled** in
+> `TwVehicleDetails`. They will be added to the bean before proposal submission is enabled. Until then,
+> FE should send them inside `otherDetails.vehicleDetails` as pass-through.
 
 | Field | Type | Notes |
 |---|---|---|
